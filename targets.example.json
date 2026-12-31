@@ -1,0 +1,9 @@
+{
+  "api-01": {
+    "local": {"pane":"%3","identity":"1201-1204"},
+    "remote": {
+      "context":"dev-cluster","namespace":"dev","pod":"dev-01","container":"app",
+      "client":"/dev/pts/1 187","pane":"%2","identity":"157-201"
+    }
+  }
+}

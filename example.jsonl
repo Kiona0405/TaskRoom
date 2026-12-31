@@ -1,0 +1,3 @@
+{"at":"2026-12-31T18:00:00+09:00","id":"api-01","name":"ユウ","task":"検索API","agent":"Codex","pod":"dev-01","state":"working","summary":"テスト実行中"}
+{"at":"2026-12-31T18:02:00+09:00","id":"ui-02","name":"ミオ","task":"画面修正","agent":"Claude Code","pod":"dev-03","state":"waiting","summary":"配色を選んでください"}
+{"at":"2026-12-31T18:03:00+09:00","id":"api-01","state":"done","summary":"全件成功しました"}

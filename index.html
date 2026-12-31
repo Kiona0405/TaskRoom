@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>みんなの仕事部屋</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#172631;color:#f6f3e6;font:14px system-ui,sans-serif}main{max-width:1480px;margin:auto;padding:20px 3vw}header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}h1{font-size:22px;margin:0;letter-spacing:.06em}small,.muted{color:#aac1ca;font-size:12px}.push{margin-left:auto}button{color:inherit;font:inherit;cursor:pointer;border:1px solid #49606b;border-radius:9px;background:#273b47;padding:9px 14px}button:hover,button:focus-visible{outline:2px solid #ffcd72}button:disabled{opacity:.45;cursor:default}#mode{background:#405362;padding:4px 9px;border-radius:20px;font-size:12px}nav{margin:16px 0}#attention{background:#ffdb88;color:#372717;border:0;font-weight:bold}#status{color:#c5d6dc}#floor{display:grid;grid-template-columns:1.65fr 1fr;grid-template-rows:1.35fr 1fr;gap:9px;background:#453742;border:7px solid #453742;border-radius:15px;box-shadow:0 6px #0d1923;min-height:620px;height:calc(100vh - 190px)}
+section{position:relative;isolation:isolate;display:flex;flex-direction:column;overflow:hidden;background-color:var(--floor);background-image:linear-gradient(#684c4014 2px,transparent 2px),linear-gradient(90deg,#744e3812 2px,transparent 2px);background-size:82px 28px;box-shadow:inset 0 0 0 4px #37223821,inset 0 55px #fff2,inset 0 59px #5d474744;border-radius:4px}
+section h2{display:flex;align-items:center;gap:9px;font-size:15px;margin:10px 13px;height:33px;color:#332e36}section b{background:var(--ink);color:white;border-radius:7px;padding:5px 11px}section em{font-style:normal;font-weight:600;font-size:12px}section h2 svg{margin-left:auto;width:90px;height:36px}
+.slots{display:grid;position:relative;flex:1;align-items:center;justify-items:center;padding:8px;min-height:0}
+.person{position:relative;background:none;padding:0;border:0;display:flex;align-items:center;flex-direction:column;justify-content:center;width:100%;height:100%;min-height:0;min-width:0;max-width:190px;color:#252530;transition:transform .15s}
+.person:hover,.person:focus-visible{transform:translateY(-4px);z-index:2;outline:0}.person:hover strong,.person:focus-visible strong{background:#fff5be}
+.person svg{height:calc(100% - 29px);max-height:108px;width:100%;overflow:visible;filter:drop-shadow(0 3px 0 #52394b30)}
+strong{background:#fffaf0ee;padding:3px 8px;border:1px solid #493b4350;border-radius:6px;font-size:12px;max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;box-shadow:0 2px #493b4333}
+.empty{color:#493946a8;font-size:13px;border:2px dashed #53424444;border-radius:18px;padding:16px 30px}
+#tip,dialog{background:#1d303c;color:#fdf9ee;border:1px solid #516978;border-radius:14px;padding:18px;box-shadow:0 14px 40px #08131c55;line-height:1.65;overflow-wrap:anywhere}
+#tip{position:fixed;pointer-events:none;width:min(308px,90vw);z-index:5}#tip p{margin:7px 0 0}
+dialog{width:min(490px,92vw);max-height:85vh;padding:24px}dialog::backdrop{background:#0819258c}dialog h2{margin:10px 0 4px}dialog svg{width:96px;height:90px}dialog h3{font-size:13px;color:#ffd588;margin-top:22px}dialog p{margin:8px 0}article{border-top:1px solid #435662;padding:10px 0;white-space:pre-wrap}footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:17px;color:#afc3cc;font-size:12px}
+@media(max-width:760px){#floor{display:flex;flex-direction:column;height:auto}section{min-height:245px}.slots{min-height:175px}section h2 svg{width:62px}#status{width:100%}main{padding:13px}h1{font-size:18px}.person{min-height:92px}}
+</style>
+<main>
+<header><h1>みんなの仕事部屋</h1><span id="mode">デモ</span><small id="total"></small>
+<button class="push" id="next">次のイベント →</button><button id="open">記録を開く</button><button id="reset" hidden>デモに戻る</button></header>
+<nav><button id="attention"></button><span id="status" role="status"></span></nav>
+<div id="floor"></div>
+<footer><span>人物にカーソルを合わせると概要、クリックで詳しい履歴を表示します。</span><span id="source">サンプルデータ ・ 実際の作業には接続していません</span></footer>
+</main>
+<div id="tip" hidden></div><dialog id="detail"><button style="float:right" onclick="this.parentNode.close()">閉じる</button><div id="info"></div></dialog>
+<input id="file" type="file" accept=".jsonl,.ndjson,.txt" hidden>
+<script>
+const $=id=>document.getElementById(id)
+const rooms={
+ working:['作業中','ワークスペース','#e0ba8e','#355d76'],
+ done:['完了','ラウンジ','#a7cdb7','#286952'],
+ waiting:['相談待ち','受付','#efd099','#875118'],
+ blocked:['停止中','トラブル対応','#dfaaa0','#943f46']
+}
+const samples=[
+ ['ユウ','検索API','working','Codex','dev-01','検索結果の重複を修正し、回帰テストを実行中。'],
+ ['リン','モデル評価','working','Claude Code','gpu-02','評価データを処理中。全100件のうち63件が完了。'],
+ ['ソラ','通知設定','working','OpenCode','mac','tmux のペイン切り替えを検証中。'],
+ ['ケイ','画像変換','working','Codex','gpu-01','画像の読み込みにかかる時間を計測中。'],
+ ['ナオ','依存更新','waiting','Claude Code','dev-02','互換性のない変更があります。更新範囲を決めてください。'],
+ ['ミオ','画面修正','waiting','Codex','dev-03','ダークモードの配色を2案作成。どちらを採用しますか？'],
+ ['レン','ビルド','blocked','OpenCode','build-01','空き容量が足りず停止。ビルド用ボリュームを確認してください。'],
+ ['ハル','ドキュメント','done','Codex','dev-04','手順書を更新。リンクの確認も完了しました。'],
+ ['アオ','ログ解析','done','Claude Code','cpu-01','原因を特定し、調査結果をレポートにまとめました。']
+]
+const changes=[[0,'waiting','テスト完了。変更内容のレビューをお願いします。'],[4,'working','更新範囲が決まり、依存関係を検証中。'],[6,'working','容量を確保できたのでビルドを再開。'],[1,'done','100件の評価が完了。結果を保存しました。'],[2,'blocked','移動先のペインが見つかりません。'],[5,'done','配色を反映し、表示テストが完了。']]
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const rect=(x,y,w,h,c)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+c+'"/>'
+const svg=(w,h,body)=>'<svg aria-hidden="true" viewBox="0 0 '+w+' '+h+'" shape-rendering="crispEdges">'+body+'</svg>'
+function decor(state){
+ let s='',r=(...a)=>s+=rect(...a),dark='#453948'
+ for(let x of [0,31]){r(x,1,27,24,dark);r(x+2,3,23,19,'#a5ddeb');r(x+4,4,4,14,'#ddf7ef');r(x+12,2,2,21,dark);r(x,12,26,2,dark);r(x-2,23,31,3,'#f8e5bb')}
+ r(72,14,3,11,'#40634c');r(65,8,8,8,'#387052');r(71,3,6,9,'#438459');r(75,10,7,7,'#57995d');r(68,19,12,8,'#a65845');r(66,18,16,3,'#f39461')
+ return svg(86,30,s)
+}
+function person(t){
+ let i=t.avatar,s='',r=(...a)=>s+=rect(...a),d='#342e40',skin=['#ffc693','#d78e63','#f6b780','#a96246'][i%4],hair=['#443242','#7b4431','#253951','#4f3231','#333449','#943e35','#363343','#6a493c','#385265','#744939'][i%10],shirt=['#3878b4','#b14d66','#268876','#8c57af','#cb693b','#487682','#5860a4','#4a8135','#b35487','#bd8135'][i%10]
+ r(22,51,29,3,'#55413344')
+ if(t.state==='working'){
+ r(3,30,24,12,'#936147');r(4,42,3,9,d);r(22,42,3,9,d);r(2,35,25,4,'#ffdc98');r(12,27,3,6,d);r(3,16,21,14,d);r(5,18,17,10,'#244d5c');r(7,20,9,2,'#89e2c1');r(9,24,11,1,'#ffd28e')
+ }else if(t.state==='done'){
+ r(3,32,25,17,'#37665c');r(5,29,21,11,'#427e66');r(6,39,19,6,'#6fa581');r(2,36,5,10,'#2d675e');r(6,49,3,3,d);r(22,49,3,3,d)
+ }else if(t.state==='waiting'){
+ r(2,36,24,14,'#97644f');r(1,34,25,5,'#fff0b8');r(6,41,16,6,'#c48a62');r(9,30,9,4,d);r(11,28,5,3,'#efa83b')
+ }else{r(5,21,18,31,d);for(let y of [24,33,42]){r(7,y,14,6,'#576173');r(9,y+2,3,2,'#ff8f73');r(14,y+2,5,2,d)}}
+ r(31,40,16,11,d);r(29,49,9,3,d);r(41,49,8,3,d);r(38,45,2,7,'#ffffff55')
+ r(29,29,20,15,d);r(27,32,24,9,d);r(29,33,20,6,shirt);r(31,30,16,12,shirt);r(27,38,4,4,skin);r(47,38,4,4,skin);r(36,30,6,3,'#ffefd2');r(34,35,3,3,'#ffdf87')
+ if(i%3===1)r(24,12,29,19,hair)
+ r(27,12,24,14,d);r(30,9,18,21,d);r(31,15,16,13,skin);r(28,20,22,5,skin);r(29,10,20,8,hair);r(32,8,14,4,hair);r(28,14,4,7,hair);r(46,14,4,7,hair);r(31,11,10,2,'#ffffff33')
+ if(i%3===0){r(31,16,6,4,hair);r(34,6,6,4,hair)}
+ if(i%3===2){r(28,10,22,6,shirt);r(26,15,21,3,shirt);r(32,8,14,4,shirt)}
+ if(i%3===1){r(26,8,7,7,hair);r(44,7,6,5,shirt)}
+ r(34,20,2,4,d);r(42,20,2,4,d);r(37,26,4,1,d)
+ if(i%4===0){r(31,19,7,1,d);r(40,19,7,1,d);r(37,21,4,1,d);r(31,24,7,1,d);r(40,24,7,1,d)}
+ let c=rooms[t.state][3];r(52,2,17,15,c);r(52,16,4,4,c)
+ s+='<text x="60.5" y="14" fill="white" font-family="system-ui" text-anchor="middle" font-size="13" font-weight="bold">'+({waiting:'?',blocked:'!',done:'✓',working:'…'}[t.state])+'</text>'
+ return svg(72,56,s)
+}
+let bridge=null
+let tasks=new Map(),step=0,selected=null,timer,epoch=0,targets=[]
+const time=x=>new Date(x).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'})
+function add(map,e){
+ if(!e||typeof e.id!=='string'||!e.id.trim()||!Object.hasOwn(rooms,e.state)||!Number.isFinite(Date.parse(e.at))||typeof e.summary!=='string')throw Error('記録の形式が違います')
+ let prev=map.get(e.id)
+ if(!prev&&map.size>=10)throw Error('表示上限は10人です')
+ const avatar=prev?.avatar??map.size
+ map.set(e.id,{...prev,...e,avatar,history:[e,...(prev?.history||[])].slice(0,50)})
+}
+function summary(t){
+ return '<small>'+esc(t.agent)+' ・ '+esc(t.pod)+' ・ '+time(t.at)+'</small><p>'+esc(t.summary)+'</p>'
+}
+function inspect(id){
+ let t=tasks.get(id);if(!t){$('detail').close();return}
+ selected=id
+ $('info').innerHTML='<div class="row">'+person(t)+'<div>'+esc(t.name||id)+' ／ '+rooms[t.state][0]+'<h2>'+esc(t.task||id)+'</h2></div></div>'+summary(t)+'<h3>作業履歴</h3>'+t.history.map(e=>'<article><small>'+esc(new Date(e.at).toLocaleString('ja-JP'))+'　'+rooms[e.state][0]+'</small><br>'+esc(e.summary)+'</article>').join('')
+ if((bridge||nativeRoom)&&targets.includes(id)){
+  let go=document.createElement('button')
+  go.textContent='tmux に移動 ↗'
+  go.onclick=async()=>{
+   go.disabled=true
+   if(nativeRoom){
+    go.textContent='移動中…'
+    focusButton=go
+    postRoom('focus',id)
+    return
+   }
+   try{
+    const res=await fetch('/focus',{method:'POST',headers:{'X-Room':bridge},body:id})
+    go.textContent=await res.json()
+   }catch{go.textContent='ローカルの接続を確認してください'}
+   finally{go.disabled=false}
+  }
+  $('info').querySelector('h3').before(go)
+ }
+ $('tip').hidden=true
+ if(!$('detail').open)$('detail').showModal()
+}
+$('detail').onclose=()=>{selected=null;$('tip').hidden=true}
+function hint(t,b){
+ let box=b.getBoundingClientRect(),tip=$('tip')
+ tip.innerHTML='<b>'+esc(t.name||t.id)+'　'+esc(t.task||t.id)+'</b><br>'+summary(t)
+ tip.hidden=false;tip.style.left=Math.max(6,Math.min(innerWidth-tip.offsetWidth-8,box.left+box.width/2-tip.offsetWidth/2))+'px'
+ tip.style.top=Math.max(5,box.top>tip.offsetHeight+8?box.top-tip.offsetHeight:Math.min(innerHeight-tip.offsetHeight-6,box.bottom))+'px'
+}
+function draw(){
+ let all=[...tasks.values()],floor=$('floor'),mobile=innerWidth<=760
+ let old=new Map([...floor.querySelectorAll('button')].map(b=>[b.dataset.key,b.getBoundingClientRect()]))
+ floor.replaceChildren();$('tip').hidden=true
+ $('total').textContent=all.length+'人'
+ for(const [key,[title,sub,bg,ink]] of Object.entries(rooms)){
+  let group=all.filter(t=>t.state===key),room=document.createElement('section'),n=group.length
+  room.style.cssText='--floor:'+bg+';--ink:'+ink
+  room.innerHTML='<h2><b>'+title+'　'+n+'</b><em>'+sub+'</em>'+decor(key)+'</h2><div class="slots"></div>'
+  let slots=room.lastChild,cols=Math.min(n||1,liveMode?4:mobile?3:n>6?5:key==='working'?3:n>4?3:2)
+  if(!mobile&&key!=='working'&&n>3)cols=Math.ceil(n/2)
+  slots.style.gridTemplateColumns='repeat('+cols+',minmax(0,1fr))'
+  slots.style.gridTemplateRows='repeat('+Math.max(1,Math.ceil(n/cols))+',minmax(0,1fr))'
+  if(!n)slots.innerHTML='<span class="empty">今は誰もいません</span>'
+  group.forEach(t=>{
+   let b=document.createElement('button');b.className='person';b.dataset.key=t.id
+   b.innerHTML=person(t)+'<strong>'+esc(t.name||t.id)+'・'+esc(t.task||t.id)+'</strong>'
+   b.onmouseenter=b.onfocus=()=>hint(t,b);b.onmouseleave=b.onblur=()=>$('tip').hidden=true;b.onclick=()=>inspect(t.id)
+   slots.append(b)
+  })
+  floor.append(room)
+ }
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)for(let b of floor.querySelectorAll('button')){
+  let a=old.get(b.dataset.key),p=b.getBoundingClientRect()
+  if(a)b.animate([{transform:'translate('+(a.left-p.left)+'px,'+(a.top-p.top)+'px)'},{transform:'translate(0,0)'}],{duration:550,easing:'ease-out'})
+ }
+ let needs=all.filter(t=>['blocked','waiting'].includes(t.state)).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))
+ $('attention').textContent=needs.length?'対応が必要 '+needs.length+'件　最も古い相談・停止を見る ↗':'対応待ちなし'
+ $('attention').disabled=!needs.length;$('attention').onclick=()=>inspect(needs[0].id)
+ if($('detail').open)inspect(selected)
+}
+function demo(){
+ clearInterval(timer);epoch++;tasks.clear();step=0
+ samples.forEach(([name,task,state,agent,pod,summary],i)=>add(tasks,{id:String(i),name,task,state,agent,pod,summary,at:new Date(Date.now()-(10-i)*60000).toISOString()}))
+ $('mode').textContent='デモ';$('next').hidden=false;$('reset').hidden=true;$('source').textContent='サンプルデータ ・ 実際の作業には接続していません'
+ $('status').textContent='「次のイベント」で人物が移動します';draw()
+}
+$('next').onclick=()=>{
+ if(step===changes.length){demo();return}
+ let [i,state,summary]=changes[step++],id=String(i)
+ add(tasks,{id,state,summary,at:new Date().toISOString()})
+ $('status').textContent=tasks.get(id).name+' → '+rooms[state][0]+'　'+summary;draw()
+}
+$('reset').onclick=demo
+function parse(text){
+ let m=new Map()
+ for(let [i,line] of text.split('\n').entries()){
+  if(!line.trim())continue
+  try{add(m,JSON.parse(line))}catch(e){throw Error((i+1)+'行目を確認してください。'+e.message)}
+ }
+ return m
+}
+async function load(getFile,live){
+ clearInterval(timer);let token=++epoch,stamp='',busy=false
+ $('reset').hidden=false;$('next').hidden=true;$('mode').textContent='読み込み中'
+ async function read(){
+  if(busy)return
+  busy=true
+  try{
+   const f=await getFile(),mark=f.lastModified+'-'+f.size
+   if(token!==epoch||stamp===mark)return
+   if(f.size>5000000)throw Error('5 MB 以下のファイルを指定してください')
+   const m=parse(await f.text());if(token!==epoch)return
+   tasks=m;stamp=mark;$('mode').textContent=live?'ファイル監視中':'ファイル表示'
+   $('source').textContent=f.name+(live?' ・ 2秒ごとに確認':' ・ 再読み込みは「記録を開く」から')
+   $('status').textContent='最終読込 '+time(Date.now())+' ・ 状態は各人の最終報告です';draw()
+  }catch(e){if(token===epoch){$('mode').textContent='読込エラー';$('status').textContent='前の表示を保持中：'+e.message}}
+  finally{busy=false}
+ }
+ await read();if(live&&token===epoch)timer=setInterval(read,2000)
+}
+$('open').onclick=async()=>{
+ if(window.showOpenFilePicker){
+  try{let [h]=await showOpenFilePicker();return load(()=>h.getFile(),true)}
+  catch(e){if(e.name==='AbortError')return}
+ }
+ $('file').click()
+}
+$('file').onchange=e=>{let f=e.target.files[0];if(f)load(()=>f,false);e.target.value=''}
+async function watch(){
+ for(const key of ['next','open','reset'])$(key).hidden=true
+ $('source').textContent='ローカル記録 ・ 2秒ごとに確認'
+ let previous=null
+ async function tick(){
+  try{
+   const res=await fetch('/events',{headers:{'X-Room':bridge}})
+   const data=await res.json()
+   if(!res.ok)throw Error(data)
+   if(previous!==data.log){
+    tasks=parse(data.log);targets=data.targets;previous=data.log;draw()
+   }
+   $('mode').textContent='ファイル監視中'
+   $('status').textContent='最終確認 '+time(Date.now())+' ・ 状態は各人の最終報告です'
+  }catch(e){$('mode').textContent='更新停止';$('status').textContent=e.message}
+  finally{setTimeout(tick,2000)}
+ }
+ await tick()
+}
+const nativeRoom=window.webkit?.messageHandlers?.room
+const postRoom=(action,id='')=>nativeRoom.postMessage({action,id})
+let focusButton=null,previousRoom='',liveMode=false
+const originalRooms={...rooms}
+function layout(live){
+ liveMode=live
+ for(const key of Object.keys(rooms))delete rooms[key]
+ if(live)rooms.working=['接続中','Mac の tmux ペイン','#e0ba8e','#355d76']
+ else Object.assign(rooms,originalRooms)
+ $('floor').style.gridTemplateColumns=live?'1fr':''
+ $('floor').style.gridTemplateRows=live?'1fr':''
+}
+function receiveRoom(data){
+ if(data.focus){
+  if(focusButton){focusButton.textContent=data.focus;focusButton.disabled=false}
+  if(data.focus==='移動しました')$('detail').close()
+  return
+ }
+ if(data.error){$('status').textContent=data.error;previousRoom='';return}
+ let raw=JSON.stringify(data)
+ if(raw===previousRoom)return
+ const live=!!data.panes
+ layout(live)
+ try{
+  const next=new Map()
+  if(live){
+   for(const t of data.panes)add(next,{...t,at:new Date().toISOString()})
+   tasks=next
+  }else tasks=parse(data.log)
+ }catch(e){layout(false);$('status').textContent=e.message;return}
+ previousRoom=raw;targets=data.targets
+ $('mode').textContent=live?'tmux':'記録'
+ $('status').textContent=live?(data.total?'人物を選んで「tmux に移動」を押してください。':'tmux のペインが見つかりません。'):'最終更新 '+time(Date.now())
+ $('source').textContent=live?'Mac の tmux ・ '+data.total+'件中 '+tasks.size+'件表示':data.title+' ・ 2秒ごとに確認'
+ $('next').hidden=true;$('reset').hidden=false;$('attention').hidden=live
+ draw()
+}
+window.onresize=draw
+if(nativeRoom){
+ const live=document.createElement('button')
+ live.textContent='Mac の tmux'
+ $('open').before(live)
+ live.onclick=()=>{previousRoom='';postRoom('live')}
+ $('open').onclick=()=>postRoom('file')
+ $('reset').onclick=()=>{
+  postRoom('demo');targets=[];previousRoom='';layout(false);$('attention').hidden=false;demo()
+ }
+ postRoom('live')
+ setInterval(()=>postRoom('tick'),2000)
+}else if(bridge)watch();else demo()
+</script></html>
