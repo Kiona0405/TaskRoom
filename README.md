@@ -59,7 +59,7 @@ Mac 側の tmux と、そこから kubectl exec で接続中の Pod 側の tmux 
 
 - 入退室は SessionStart と SessionEnd が担当します。人物が表示されない場合は `/hooks`、進捗報告や相談が使えない場合は `/mcp` で taskroom を確認してください。MCP の起動・再接続だけでは入退室しません。
 - 入室後に `$task-room 状態`、`$task-room 退出`、`$task-room 入室`、`$task-room 名前を検索担当に変更` を使えます。明示的に退出した場合は手動で再入室するか、次のセッション開始時に自動入室します。
-- 他のプロジェクトでも自動入室させたい場合だけ、このディレクトリで一度 `make install-skill` を実行します。ユーザーの Codex 設定に taskroom MCP と5つのコマンドフックを追加し、`~/.agents/skills/task-room` にスキルへのリンクを作成します。他のプロジェクトで初回に `/hooks` で追加分を確認してから新しいセッションを開始します。このリポジトリは移動せずに使ってください。解除は `/hooks` で追加分を無効にし、 `codex mcp remove taskroom` と、作成したシンボリックリンクの削除で行います。
+- 他のプロジェクトでも自動入室させたい場合だけ、このディレクトリで一度 `make install-skill` を実行します。ユーザーの Codex 設定に taskroom MCP と5つのコマンドフックを追加し、`~/.agents/skills/task-room` にスキルへのリンクを作成します。表示された5件と共通コマンドを確認し、`y` で一括承認して新しい Codex セッションを開始します（Codex CLI 0.180.0 で確認）。Enter または `n` で登録のみ行い、後から `/hooks` で承認できます。TaskRoom リポジトリ内のプロジェクトフックは別途 `/hooks` で確認してください。このリポジトリは移動せずに使ってください。解除は `/hooks` で追加分を無効にし、 `codex mcp remove taskroom` と、作成したシンボリックリンクの削除で行います。
 
 ### 状態と操作
 
