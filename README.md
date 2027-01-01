@@ -15,7 +15,9 @@ Finder の「移動」→「フォルダへ移動」で `~/Applications` を開�
 make run
 ```
 
-ビルドだけなら `make build` を実行します。初回は `/opt/homebrew/bin/python3.13` で仮想環境を作成し、依存パッケージをインストールします。出力先は `dist/release/Task Room.app` です。`~/Applications` のアプリは上書きしません。
+`make run` は PATH または Homebrew から Python 3.11 以上を検出し、初回に仮想環境を作成します。開発版（`dist/dev/Task Room.app`）はこのディレクトリと `.venv` を使用します。初回に Python を指定する場合は `make run PYTHON=python3.11` を使います。
+
+配布用のアプリは `make build` で `dist/release/Task Room.app` に作成します。`~/Applications` のアプリは上書きしません。
 
 ## ブラウザ版
 
