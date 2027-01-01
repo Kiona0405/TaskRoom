@@ -5,7 +5,7 @@ import uuid
 import lifecycle
 import sqlite3
 import sys
-from launch_codex import display_name
+from launch_codex import current_pane, display_name
 
 import choices
 
@@ -55,7 +55,7 @@ class Session:
 
     def register(self, name=None):
         report = choices.change(lifecycle.register, self.key, self.pid,
-                                self.name if name is None else name, name is not None)
+                                self.name if name is None else name, name is not None, target=current_pane())
         return report
 
     def status(self):

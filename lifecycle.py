@@ -10,6 +10,14 @@ def setup(db):
     db.execute("""CREATE TABLE IF NOT EXISTS agents(
         id TEXT PRIMARY KEY, pid INTEGER NOT NULL, history TEXT NOT NULL,
         pending TEXT UNIQUE)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS agent_panes(
+        id TEXT PRIMARY KEY, pane TEXT NOT NULL, identity TEXT NOT NULL)""")
+
+
+def set_pane(db, key, target):
+    db.execute("DELETE FROM agent_panes WHERE id=?", (key,))
+    if target:
+        db.execute("INSERT INTO agent_panes VALUES (?,?,?)", (key, *target))
 
 
 def load(db, key):
@@ -32,7 +40,8 @@ def text(value, limit):
     return value.strip()
 
 
-def register(db, key, pid, name, rename=False):
+def register(db, key, pid, name, rename=False, *, target=None):
+    set_pane(db, key, target)
     name = text(name, 80)
     inserted = db.execute("INSERT OR IGNORE INTO agents VALUES (?,?,?,NULL)", (key, pid, "[]"))
     if inserted.rowcount:
@@ -52,6 +61,7 @@ def end_session(db, key, pid):
 
 
 def leave(db, key):
+    set_pane(db, key, None)
     db.execute("DELETE FROM questions WHERE id=(SELECT pending FROM agents WHERE id=?)", (key,))
     db.execute("DELETE FROM agents WHERE id=?", (key,))
     return {"status": "offline"}

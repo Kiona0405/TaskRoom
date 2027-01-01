@@ -6,14 +6,20 @@ import uuid
 
 import choices
 import lifecycle
-from launch_codex import display_name
+from launch_codex import current_pane, display_name
 
 
 def report(event, key, pid):
     if event == "SessionStart":
-        return choices.change(lifecycle.register, key, pid, display_name(pid)[:80])
+        return choices.change(lifecycle.register, key, pid, display_name(pid)[:80], target=current_pane())
     if event == "SessionEnd":
         return choices.change(lifecycle.end_session, key, pid)
+    if event in ("UserPromptSubmit", "Stop"):
+        target = current_pane()
+        if target:
+            with choices.database() as db:
+                if db.execute("SELECT 1 FROM agents WHERE id=? AND pid=?", (key, pid)).fetchone():
+                    lifecycle.set_pane(db, key, target)
     if event == "UserPromptSubmit":
         return choices.change(lifecycle.update, key, "working", "依頼を受け付けました",
                               task="Codex の作業", taskId=uuid.uuid4().hex)

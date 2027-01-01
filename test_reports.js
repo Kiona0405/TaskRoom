@@ -60,3 +60,10 @@ assert.equal(elements.total.textContent,'0人')
 app.receiveRoom({log,targets:[],title:'test'})
 app.showAgents([])
 assert.equal(elements.total.textContent,'1人')
+
+const live = new Function('document','window','innerWidth','matchMedia',source.split('window.onresize=draw')[0]+
+ '\nreturn showQuestions')({getElementById:id=>elements[id]??=makeNode(),createElement:makeNode},
+ {webkit:{messageHandlers:{room:{postMessage:msg=>posted.push(msg)}}}},1100,()=>({matches:true}))
+live({agents:[{...reports[0],state:'working'}],liveTargets:['api-01'],questions:[]})
+elements.floor.children[0].lastChild.children[0].onclick({})
+assert.deepEqual(posted.at(-1),{action:'focus',id:'api-01'})

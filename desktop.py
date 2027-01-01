@@ -23,6 +23,14 @@ for key in ("TMUX", "TMUX_PANE"):
     os.environ.pop(key, None)
 
 
+def jump_agent(key):
+    with choices.database() as db:
+        row = db.execute("SELECT pane,identity FROM agent_panes WHERE id=?", (key,)).fetchone()
+    if not row:
+        raise ValueError("tmux の移動先が未登録です")
+    room.jump({"local": {"pane": row[0], "identity": row[1]}})
+
+
 def snapshot(path):
     with path.open("rb") as f:
         raw = f.read(5000001)
@@ -118,7 +126,10 @@ class Room(A.NSObject, protocols=[objc.protocolNamed("WKScriptMessageHandler")])
     @objc.python_method
     def submit(self, focus, arg):
         generation = self.generation
-        job = self.pool.submit(room.jump if focus else snapshot, arg)
+        action = snapshot
+        if focus:
+            action = jump_agent if self.path is None else room.jump
+        job = self.pool.submit(action, arg)
         job.add_done_callback(lambda f: AppHelper.callAfter(self.finish, generation, f, focus))
 
     @objc.python_method
@@ -132,7 +143,9 @@ class Room(A.NSObject, protocols=[objc.protocolNamed("WKScriptMessageHandler")])
                     self.fleet.answer(*body)
                 else:
                     choices.answer(*body)
-            return self.fleet.merge(choices.agents(), choices.pending())
+            with choices.database() as db:
+                ids = [row[0] for row in db.execute("SELECT id FROM agent_panes")]
+            return self.fleet.merge(choices.agents(), choices.pending()), ids
 
         self.reading_choices = True
         self.pool.submit(read).add_done_callback(
@@ -142,8 +155,8 @@ class Room(A.NSObject, protocols=[objc.protocolNamed("WKScriptMessageHandler")])
     def show_choices(self, future, body):
         self.reading_choices = False
         try:
-            agents, questions, pods = future.result()
-            data = {"questions": questions, "agents": agents, "pods": pods}
+            (agents, questions, pods), ids = future.result()
+            data = {"questions": questions, "agents": agents, "pods": pods, "liveTargets": ids}
             if body:
                 data["notice"] = "回答を保存しました"
         except Exception as exc:
@@ -165,7 +178,8 @@ class Room(A.NSObject, protocols=[objc.protocolNamed("WKScriptMessageHandler")])
                 return
             self.refresh_choices(None)
         if action == "focus":
-            target = self.targets.get(body.get("id"))
+            key = body.get("id")
+            target = key if self.path is None else self.targets.get(key)
             if target and not self.busy:
                 self.busy = True
                 self.submit(True, target)

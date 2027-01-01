@@ -19,6 +19,17 @@ class TestChoices(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
+    @patch("taskroom_mcp.current_pane", return_value=("%7", "20-21"))
+    def test_pane_lifecycle(self, pane):
+        session = Session("local")
+        session.register()
+        with choices.database() as db:
+            self.assertEqual(db.execute("SELECT * FROM agent_panes").fetchall(),
+                             [("local", "%7", "20-21")])
+        session.leave()
+        with choices.database() as db:
+            self.assertIsNone(db.execute("SELECT * FROM agent_panes").fetchone())
+
     def test_stdio(self):
         with subprocess.Popen([sys.executable, "taskroom_mcp.py"], text=True,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE) as server:

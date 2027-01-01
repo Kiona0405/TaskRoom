@@ -104,27 +104,42 @@ function add(map,e){
 function summary(t){
  return '<small>'+[t.agent,t.pod,time(t.at)].filter(Boolean).map(esc).join(' ・ ')+'</small><p>'+esc(t.summary)+'</p>'
 }
+function canJump(id){
+ return nativeRoom&&!viewingFile ? liveTargets.includes(id) : (bridge||nativeRoom)&&targets.includes(id)
+}
+async function jump(id,button){
+ if(pendingJump)return
+ $('tip').hidden=true
+ pendingJump={id,button}
+ if(button){button.disabled=true;button.textContent='移動中…'}
+ if(nativeRoom){postRoom('focus',id);return}
+ try{
+  const res=await fetch('/focus',{method:'POST',headers:{'X-Room':bridge},body:id})
+  finishJump(await res.json(),res.ok)
+ }catch{finishJump('ローカルの接続を確認してください',false)}
+}
+function finishJump(message,ok){
+ if(!pendingJump)return
+ const {id,button}=pendingJump
+ pendingJump=null
+ if(button){button.disabled=false;button.textContent=message}
+ if(ok){
+  if(selected===id)$('detail').close()
+ }else if(tasks.has(id)&&(!selected||selected===id)){
+  inspect(id)
+  const error=document.createElement('p')
+  error.textContent=message
+  $('info').prepend(error)
+ }
+}
 function inspect(id){
  let t=tasks.get(id);if(!t){$('detail').close();return}
  selected=id
  $('info').innerHTML='<div class="row">'+person(t)+'<div>'+esc(t.name||id)+' ／ '+rooms[t.state][0]+'<h2>'+esc(t.task||id)+'</h2></div></div>'+summary(t)+'<h3>作業履歴</h3>'+t.history.map(e=>'<article><small>'+esc(new Date(e.at).toLocaleString('ja-JP'))+'　'+rooms[e.state][0]+(e.taskId?' ・ '+esc(e.taskId)+' '+esc(e.task):'')+'</small><br>'+esc(e.summary)+'</article>').join('')
- if((bridge||nativeRoom)&&targets.includes(id)){
+ if(canJump(id)){
   let go=document.createElement('button')
   go.textContent='tmux に移動 ↗'
-  go.onclick=async()=>{
-   go.disabled=true
-   if(nativeRoom){
-    go.textContent='移動中…'
-    focusButton=go
-    postRoom('focus',id)
-    return
-   }
-   try{
-    const res=await fetch('/focus',{method:'POST',headers:{'X-Room':bridge},body:id})
-    go.textContent=await res.json()
-   }catch{go.textContent='ローカルの接続を確認してください'}
-   finally{go.disabled=false}
-  }
+  go.onclick=()=>jump(id,go)
   $('info').querySelector('h3').before(go)
  }
  $('tip').hidden=true
@@ -156,7 +171,9 @@ function draw(){
   group.forEach(t=>{
    let b=document.createElement('button');b.className='person';b.dataset.key=t.id
    b.innerHTML=person(t)+'<strong>'+esc(t.name||t.id)+(t.id.startsWith('k8s:')?' ☁':'')+'・'+esc(t.task||t.id)+'</strong>'
-   b.onmouseenter=b.onfocus=()=>hint(t,b);b.onmouseleave=b.onblur=()=>$('tip').hidden=true;b.onclick=()=>inspect(t.id)
+   b.onmouseenter=b.onfocus=()=>hint(t,b);b.onmouseleave=b.onblur=()=>$('tip').hidden=true
+   if(canJump(t.id))b.title='クリックで tmux に移動 ・ Shift＋クリックで履歴'
+   b.onclick=e=>canJump(t.id)&&!e.shiftKey?jump(t.id):inspect(t.id)
    slots.append(b)
   })
   floor.append(room)
@@ -239,7 +256,7 @@ async function watch(){
 }
 const nativeRoom=window.webkit?.messageHandlers?.room
 const postRoom=(action,id='')=>nativeRoom.postMessage({action,id})
-let focusButton=null,previousRoom=''
+let liveTargets=[],pendingJump=null,previousRoom=''
 let lastQuestions='',noticeTimer,agentLog=[],viewingFile=false,lastAgents=''
 function showAgents(events){
  agentLog=events
@@ -254,7 +271,7 @@ function showAgents(events){
  lastAgents=raw;tasks=next
  $('mode').textContent='Codex'
  $('source').textContent='MCP ・ 2秒ごとに確認'
- $('status').textContent=count>10?count+'人中10人を表示':count?'人物を選ぶと作業履歴を確認できます。':'TaskRoom フォルダで codex を起動すると人物が登場します。'
+ $('status').textContent=count>10?count+'人中10人を表示':count?'ローカルの人物をクリックで tmux に移動 ・ Shift＋クリックで履歴':'TaskRoom フォルダで codex を起動すると人物が登場します。'
  draw()
 }
 function showQuestions(data){
@@ -263,6 +280,10 @@ function showQuestions(data){
   $('notice').textContent=data.notice
   clearTimeout(noticeTimer)
   noticeTimer=setTimeout(()=>$('notice').textContent='',5000)
+ }
+ if(data.liveTargets&&JSON.stringify(data.liveTargets)!==JSON.stringify(liveTargets)){
+  liveTargets=data.liveTargets
+  lastAgents=''
  }
  if(data.agents)showAgents(data.agents)
  if(!data.questions)return
@@ -292,15 +313,14 @@ function showQuestions(data){
 }
 function receiveRoom(data){
  if(data.focus){
-  if(focusButton){focusButton.textContent=data.focus;focusButton.disabled=false}
-  if(data.focus==='移動しました')$('detail').close()
+  finishJump(data.focus,data.focus==='移動しました')
   return
  }
  if(data.error){$('status').textContent=data.error;previousRoom='';return}
  let raw=JSON.stringify(data)
  if(raw===previousRoom)return
  try{tasks=parse(data.log)}catch(e){$('status').textContent=e.message;return}
- viewingFile=true;previousRoom=raw;targets=data.targets
+ pendingJump=null;viewingFile=true;previousRoom=raw;targets=data.targets
  $('mode').textContent='記録'
  $('status').textContent='最終更新 '+time(Date.now())
  $('source').textContent=data.title+' ・ 2秒ごとに確認'
@@ -311,7 +331,7 @@ window.onresize=draw
 if(nativeRoom){
  $('open').onclick=()=>postRoom('file')
  function liveRoom(){
-  targets=[];previousRoom='';viewingFile=false;lastAgents=''
+  pendingJump=null;targets=[];previousRoom='';viewingFile=false;lastAgents=''
   $('next').hidden=true;$('reset').hidden=true
   showAgents(agentLog)
  }
