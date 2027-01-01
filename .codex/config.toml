@@ -1,0 +1,5 @@
+# Project-scoped stdio server. Command hooks own the session lifecycle.
+[mcp_servers.taskroom]
+command = "/bin/sh"
+args = ["-c", 'root=$(git rev-parse --show-toplevel) && exec /opt/homebrew/bin/python3.13 "$root/taskroom_mcp.py"']
+env_vars = ["TMUX", "TMUX_PANE", "TASKROOM_NAME", "TASK_ROOM_DB"]

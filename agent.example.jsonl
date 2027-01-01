@@ -1,0 +1,4 @@
+{"id":"api-01","name":"backend","taskId":"T-42","task":"検索結果の重複を修正","state":"working","summary":"重複を再現するテストを追加し、検索処理を修正中です。","at":"2026-12-31T18:00:00+09:00","agent":"Codex","pod":"dev-01"}
+{"id":"api-01","name":"backend","taskId":"T-42","task":"検索結果の重複を修正","state":"waiting","summary":"同じ商品が複数カテゴリにある場合も1件にまとめますか？","at":"2026-12-31T18:05:00+09:00","agent":"Codex","pod":"dev-01"}
+{"id":"api-01","name":"backend","taskId":"T-42","task":"検索結果の重複を修正","state":"done","summary":"商品IDで重複を除外しました。回帰テスト12件が成功しました。","at":"2026-12-31T18:15:00+09:00","agent":"Codex","pod":"dev-01"}
+{"id":"api-01","name":"search","taskId":"T-43","task":"検索速度を計測","state":"blocked","summary":"検証用データが未配置です。データの復元後に計測を再開します。","at":"2026-12-31T18:20:00+09:00","agent":"Codex","pod":"dev-01"}

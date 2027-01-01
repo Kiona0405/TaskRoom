@@ -1,0 +1,4 @@
+interface:
+  display_name: "Task Room"
+  short_description: "今の Codex で Task Room に入室・退出し、進捗報告や選択式の相談を行う"
+  default_prompt: "$task-room 入室"

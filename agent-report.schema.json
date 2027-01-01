@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Task Room AgentReport v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "taskId", "task", "state", "summary", "at"],
+  "$defs": {
+    "text": {"type": "string", "pattern": "\\S"}
+  },
+  "properties": {
+    "id": {"$ref": "#/$defs/text", "description": "エージェントの固定 ID"},
+    "name": {"$ref": "#/$defs/text", "description": "表示名。tmux では session_name"},
+    "taskId": {"$ref": "#/$defs/text", "description": "担当タスクの ID"},
+    "task": {"$ref": "#/$defs/text", "description": "現在の作業内容"},
+    "state": {"enum": ["idle", "working", "waiting", "blocked", "done"]},
+    "summary": {"$ref": "#/$defs/text", "description": "進捗、確認事項、停止理由、結果などの詳細"},
+    "at": {"type": "string", "format": "date-time", "description": "タイムゾーン付きの報告日時"},
+    "agent": {"$ref": "#/$defs/text", "description": "使用ツール名"},
+    "pod": {"$ref": "#/$defs/text", "description": "実行環境名"}
+  }
+}

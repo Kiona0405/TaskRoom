@@ -1,11 +1,10 @@
 # coding: utf-8
-"""Task Room for macOS. All communication stays inside the application."""
+"""Task Room for macOS. Optional outbound kubectl streams."""
 import json
 import os
 import sys
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from subprocess import SubprocessError
 
 import AppKit as A
 import WebKit as W
@@ -16,6 +15,8 @@ HERE = Path(__file__).resolve().parent
 SETTINGS = Path.home() / "TaskRoom" if getattr(sys, "frozen", False) else HERE
 sys.path.insert(0, str(HERE))
 import room
+import choices
+import kube
 
 os.environ["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 for key in ("TMUX", "TMUX_PANE"):
@@ -23,40 +24,26 @@ for key in ("TMUX", "TMUX_PANE"):
 
 
 def snapshot(path):
-    if path:
-        with path.open("rb") as f:
-            raw = f.read(5000001)
-        if len(raw) > 5000000:
-            raise ValueError("記録は 5 MB 以内にしてください")
-        config = SETTINGS / "targets.json"
-        targets = json.loads(config.read_text(encoding="utf-8")) if config.exists() else {}
-        if not isinstance(targets, dict):
-            raise ValueError("targets.json の形式を確認してください")
-        return {"log": raw.decode(), "title": path.name}, targets
-    try:
-        rows = room.run("tmux", "list-panes", "-a", "-F",
-                        "#{pane_id}|#{pid}-#{pane_pid}|#{pane_current_command}|#{session_name}").splitlines()
-    except (OSError, SubprocessError):
-        rows = []
-    targets, items = {}, []
-    for row in rows[:10]:
-        pane, identity, cmd, session = row.split("|", 3)
-        key = pane + ":" + identity
-        targets[key] = {"local": {"pane": pane, "identity": identity}}
-        items.append(dict(id=key, name=session, task=cmd, state="working", agent=cmd,
-                          pod="Mac " + pane, summary=f"{session} のペイン {pane}。作業状況は未報告です。"))
-    return {"panes": items, "total": len(rows)}, targets
+    with path.open("rb") as f:
+        raw = f.read(5000001)
+    if len(raw) > 5000000:
+        raise ValueError("記録は 5 MB 以内にしてください")
+    config = SETTINGS / "targets.json"
+    targets = json.loads(config.read_text(encoding="utf-8")) if config.exists() else {}
+    if not isinstance(targets, dict):
+        raise ValueError("targets.json の形式を確認してください")
+    return {"log": raw.decode(), "title": path.name}, targets
 
 
 class Room(A.NSObject, protocols=[objc.protocolNamed("WKScriptMessageHandler")]):
     def applicationDidFinishLaunching_(self, note):
+        self.fleet = kube.Fleet()
         self.pool = ThreadPoolExecutor(max_workers=2)
         self.generation = 0
         self.targets = {}
         self.busy = False
         self.pending = False
         self.path = None
-        self.mode = "demo"
         app = A.NSApplication.sharedApplication()
         menu = A.NSMenu.new()
         for title, commands in (("Task Room", [("終了", "terminate:", "q")]),
@@ -84,23 +71,25 @@ class Room(A.NSObject, protocols=[objc.protocolNamed("WKScriptMessageHandler")])
         self.window.makeKeyAndOrderFront_(None)
         app.activateIgnoringOtherApps_(True)
 
+    def applicationWillTerminate_(self, note):
+        self.fleet.close()
+
     def applicationShouldTerminateAfterLastWindowClosed_(self, app):
         return True
 
     @objc.python_method
     def send(self, data):
         self.web.evaluateJavaScript_completionHandler_("receiveRoom(" + json.dumps(data) + ")", None)
-        if os.getenv("TASK_ROOM_TEST"):
-            self.web.evaluateJavaScript_completionHandler_(
-                """(() => {
-                  document.querySelector('.person')?.click()
-                  const result = [document.querySelectorAll('.person').length,
-                   document.querySelector('#info button')?.textContent]
-                  document.querySelector('dialog').close()
-                  document.querySelector('#reset').click()
-                  result.push(document.querySelectorAll('.person').length)
-                  return JSON.stringify(result)
-                })()""", self.checked)
+
+    @objc.python_method
+    def check_startup(self):
+        self.web.evaluateJavaScript_completionHandler_(
+            """(() => {
+              const result = [document.querySelectorAll('.person').length,
+               document.querySelector('#mode').textContent,
+               document.querySelector('#next').hidden]
+              return JSON.stringify(result)
+            })()""", self.checked)
 
     @objc.python_method
     def checked(self, result, error):
@@ -132,11 +121,49 @@ class Room(A.NSObject, protocols=[objc.protocolNamed("WKScriptMessageHandler")])
         job = self.pool.submit(room.jump if focus else snapshot, arg)
         job.add_done_callback(lambda f: AppHelper.callAfter(self.finish, generation, f, focus))
 
+    @objc.python_method
+    def refresh_choices(self, body):
+        if getattr(self, "reading_choices", False) and body is None:
+            return
+
+        def read():
+            if body:
+                if body[0].startswith("k8s:"):
+                    self.fleet.answer(*body)
+                else:
+                    choices.answer(*body)
+            return self.fleet.merge(choices.agents(), choices.pending())
+
+        self.reading_choices = True
+        self.pool.submit(read).add_done_callback(
+            lambda f: AppHelper.callAfter(self.show_choices, f, body))
+
+    @objc.python_method
+    def show_choices(self, future, body):
+        self.reading_choices = False
+        try:
+            agents, questions, pods = future.result()
+            data = {"questions": questions, "agents": agents, "pods": pods}
+            if body:
+                data["notice"] = "回答を保存しました"
+        except Exception as exc:
+            data = {"notice": str(exc) if isinstance(exc, ValueError) else "質問の読み書きに失敗しました"}
+        self.web.evaluateJavaScript_completionHandler_(
+            "showQuestions(" + json.dumps(data) + ")", None)
+
     def userContentController_didReceiveScriptMessage_(self, controller, msg):
         if not msg.frameInfo().isMainFrame():
             return
         body = msg.body()
         action = body.get("action")
+        if action == "ready" and os.getenv("TASK_ROOM_TEST"):
+            self.check_startup()
+            return
+        if action in ("ready", "tick", "answer"):
+            if action == "answer":
+                self.refresh_choices((str(body.get("id")), str(body.get("option"))))
+                return
+            self.refresh_choices(None)
         if action == "focus":
             target = self.targets.get(body.get("id"))
             if target and not self.busy:
@@ -145,7 +172,7 @@ class Room(A.NSObject, protocols=[objc.protocolNamed("WKScriptMessageHandler")])
             else:
                 self.send({"focus": "移動先を確認してください"})
             return
-        if action in ("live", "file", "demo"):
+        if action in ("file", "close"):
             if action == "file":
                 panel = A.NSOpenPanel.openPanel()
                 panel.setAllowsMultipleSelection_(False)
@@ -157,11 +184,10 @@ class Room(A.NSObject, protocols=[objc.protocolNamed("WKScriptMessageHandler")])
                 self.path = Path(panel.URL().path())
             else:
                 self.path = None
-            self.mode = action
             self.generation += 1
             self.targets = {}
             self.pending = False
-        if self.mode != "demo" and action in ("live", "file", "tick") and not self.pending:
+        if self.path is not None and action in ("file", "tick") and not self.pending:
             self.pending = True
             self.submit(False, self.path)
 
